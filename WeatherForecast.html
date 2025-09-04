@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Weather App</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      background: #f0f4f8;
+      color: #333;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 15px;
+    }
+
+    /* Headings */
+    h1 { 
+      margin-bottom: 20px; 
+      font-size: 1.8rem; 
+      text-align: center;
+    }
+
+    .container {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      width: 100%;
+      max-width: 700px;
+    }
+
+    /* Cards */
+    .card {
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+      position: relative;
+    }
+
+    /* Inputs & Buttons */
+    input, button {
+      padding: 12px;
+      margin: 5px 0;
+      width: 100%;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 1rem;
+    }
+
+    button {
+      background: #007BFF;
+      color: white;
+      cursor: pointer;
+      border: none;
+      transition: background 0.3s;
+    }
+
+    button:hover { background: #0056b3; }
+
+    /* Comparison Layout */
+    .comparison {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media(max-width: 768px){
+      h1 { font-size: 1.5rem; }
+      .comparison { grid-template-columns: 1fr; }
+      .card { padding: 15px; }
+    }
+
+    @media(max-width: 480px){
+      h1 { font-size: 1.3rem; }
+      input, button { font-size: 0.9rem; padding: 10px; }
+      .forecast-day { min-width: 60px; }
+    }
+
+    /* Forecast Row */
+    .forecast-row {
+      display: flex;
+      justify-content: flex-start;
+      margin-top: 15px;
+      overflow-x: auto;
+      padding-bottom: 10px;
+      gap: 10px;
+      scroll-snap-type: x mandatory;
+    }
+
+    .forecast-day {
+      text-align: center;
+      flex: 0 0 auto;
+      min-width: 80px;
+      scroll-snap-align: center;
+    }
+
+    /* Highlight */
+    .highlight {
+      font-weight: bold;
+      color: #222;
+    }
+
+    /* Autocomplete Dropdown */
+    .suggestions {
+      position: absolute;
+      top: 95px;
+      left: 20px;
+      right: 20px;
+      background: white;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      max-height: 150px;
+      overflow-y: auto;
+      z-index: 1000;
+    }
+
+    .suggestions div {
+      padding: 10px;
+      cursor: pointer;
+    }
+
+    .suggestions div:hover {
+      background: #f0f0f0;
+    }
+
+    /* Favorites */
+    .favorite-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f8f9fa;
+      padding: 8px 12px;
+      margin: 5px 0;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .favorite-item span {
+      flex: 1;
+      font-size: 0.95rem;
+    }
+
+    .remove-btn {
+      background: red;
+      border: none;
+      color: white;
+      padding: 4px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+
+    .remove-btn:hover {
+      background: darkred;
+    }
+  </style>
+</head>
+<body>
+  <h1>Weather App</h1>
+  <div class="container">
+    <div class="card">
+      <h2>Search City</h2>
+      <input type="text" id="cityInput" placeholder="Enter city name" onkeyup="showSuggestions(this.value)">
+      <div id="suggestions" class="suggestions"></div>
+      <button onclick="getWeather()">Get Weather</button>
+      <div id="weatherResult"></div>
+      <button onclick="saveCity()">Save City</button>
+    </div>
+
+    <div class="card">
+      <h2>Compare Two Cities</h2>
+      <input type="text" id="city1" placeholder="Enter first city">
+      <input type="text" id="city2" placeholder="Enter second city">
+      <button onclick="compareWeather()">Compare</button>
+      <div class="comparison">
+        <div id="city1Weather"></div>
+        <div id="city2Weather"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Favorite Cities</h2>
+      <div id="favorites"></div>
+    </div>
+  </div>
+
+  <script>
+    const apiKey = "088aa4b6931f3633916c8ff8f18e4542";
+
+    const cityList = ["Bangalore", "Bengaluru", "Hyderabad", "Mumbai", "Delhi", "Chennai", "Kolkata", "Pune", "Jaipur", "Ahmedabad"];
+
+    function showSuggestions(input) {
+      const suggestionsDiv = document.getElementById("suggestions");
+      suggestionsDiv.innerHTML = "";
+      if (!input) return;
+
+      const filtered = cityList.filter(city => city.toLowerCase().startsWith(input.toLowerCase()));
+      filtered.forEach(city => {
+        const div = document.createElement("div");
+        div.textContent = city;
+        div.onclick = () => {
+          document.getElementById("cityInput").value = city;
+          suggestionsDiv.innerHTML = "";
+        };
+        suggestionsDiv.appendChild(div);
+      });
+    }
+
+    async function fetchWeather(city) {
+      try {
+        const weatherRes = await fetch(`https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${apiKey}&units=metric`);
+        if (!weatherRes.ok) throw new Error("City not found");
+        const weatherData = await weatherRes.json();
+
+        const forecastRes = await fetch(`https://api.openweathermap.org/data/2.5/forecast?q=${city}&appid=${apiKey}&units=metric`);
+        const forecastData = await forecastRes.json();
+
+        const daily = {};
+        forecastData.list.forEach(entry => {
+          const date = new Date(entry.dt * 1000);
+          const day = date.toLocaleDateString("en-US", { weekday: "short" });
+          const hour = date.getHours();
+          if (hour === 12 && !daily[day]) {
+            daily[day] = {
+              day,
+              temp: Math.round(entry.main.temp) + "°",
+              icon: getWeatherIcon(entry.weather[0].main)
+            };
+          }
+        });
+
+        const forecast = Object.values(daily).slice(0, 5);
+
+        return {
+          name: weatherData.name,
+          main: weatherData.main,
+          weather: weatherData.weather,
+          wind: weatherData.wind,
+          forecast
+        };
+      } catch (err) {
+        alert(err.message);
+        return null;
+      }
+    }
+
+    function getWeatherIcon(condition) {
+      switch (condition.toLowerCase()) {
+        case "clear": return "☀️";
+        case "clouds": return "☁️";
+        case "rain": return "🌧️";
+        case "drizzle": return "🌦️";
+        case "thunderstorm": return "⛈️";
+        case "snow": return "❄️";
+        default: return "🌤️";
+      }
+    }
+
+    async function getWeather(cityFromFav = null) {
+      const city = cityFromFav || document.getElementById("cityInput").value;
+      if (!city) return;
+      const data = await fetchWeather(city);
+      if (data) {
+        document.getElementById("weatherResult").innerHTML = `
+          <p class="highlight">${data.name}</p>
+          <p>Temperature: ${data.main.temp} °C</p>
+          <p>Humidity: ${data.main.humidity}%</p>
+          <p>Wind: ${data.wind.speed} km/h</p>
+          <p>Condition: ${data.weather[0].description}</p>
+          <div class="forecast-row">
+            ${data.forecast.map(f => `
+              <div class="forecast-day">
+                <p>${f.day}</p>
+                <div>${f.icon}</div>
+                <p>${f.temp}</p>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+    }
+
+    async function compareWeather() {
+      const city1 = document.getElementById("city1").value;
+      const city2 = document.getElementById("city2").value;
+      if (!city1 || !city2) return;
+
+      const data1 = await fetchWeather(city1);
+      const data2 = await fetchWeather(city2);
+
+      if (data1) {
+        document.getElementById("city1Weather").innerHTML = `
+          <p class="highlight">${data1.name}</p>
+          <p>Temperature: ${data1.main.temp} °C</p>
+          <p>Humidity: ${data1.main.humidity}%</p>
+          <p>Condition: ${data1.weather[0].description}</p>
+        `;
+      }
+
+      if (data2) {
+        document.getElementById("city2Weather").innerHTML = `
+          <p class="highlight">${data2.name}</p>
+          <p>Temperature: ${data2.main.temp} °C</p>
+          <p>Humidity: ${data2.main.humidity}%</p>
+          <p>Condition: ${data2.weather[0].description}</p>
+        `;
+      }
+    }
+
+    function saveCity() {
+      const city = document.getElementById("cityInput").value;
+      if (!city) return;
+      let favorites = JSON.parse(localStorage.getItem("favorites")) || [];
+      if (!favorites.includes(city)) {
+        favorites.push(city);
+        localStorage.setItem("favorites", JSON.stringify(favorites));
+        displayFavorites();
+      }
+    }
+
+    function removeCity(city) {
+      let favorites = JSON.parse(localStorage.getItem("favorites")) || [];
+      favorites = favorites.filter(c => c !== city);
+      localStorage.setItem("favorites", JSON.stringify(favorites));
+      displayFavorites();
+    }
+
+    function displayFavorites() {
+      let favorites = JSON.parse(localStorage.getItem("favorites")) || [];
+      const container = document.getElementById("favorites");
+      container.innerHTML = "";
+      favorites.forEach(city => {
+        const div = document.createElement("div");
+        div.className = "favorite-item";
+        div.innerHTML = `
+          <span onclick="getWeather('${city}')">${city}</span>
+          <button class="remove-btn" onclick="removeCity('${city}')">❌</button>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    window.onload = displayFavorites;
+  </script>
+</body>
+</html>
